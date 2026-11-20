@@ -94,13 +94,7 @@ book:
   info: "ℹ️ Info"
   author: "👤 Author"
   translator: "👤 Translator"
-#  series: "📖 Series"
-#  genre: "🏷️ Genre"
-#  year: "📅 Year"
-#  size: "📦 Size"
-#  rating: "⭐ Rating"
-#  language: "🌐 Language"
-#  format: "📄 Format"
+  format: "📄 <b>Format:</b>"
   authors: "👤 <b>Author(s):</b>"
   translators: "👤 <b>Translator(s):</b>"
   genres: "📑 <b>Genre(s):</b>"
@@ -108,7 +102,7 @@ book:
   year: "📅 <b>Year:</b>"
   language: "🗣️ <b>Language:</b>"
   src_language: "🌐 <b>Source language:</b>"
-  pages: "📃 <b>Pages:</b>"
+  pages: "📄 <b>Pages:</b>"
   size: "📦 <b>Size:</b>"
   rating: "⭐ <b>Rating:</b>"
   reviews: "💬 Reviews"
@@ -116,6 +110,7 @@ book:
   reviews_title: "💬 <b>Book reviews:</b>"
   not_specified: "Not specified"
   unknown: "Unknown"
+  series_books: "📚 Series books"
 
 # Genres
 genres:

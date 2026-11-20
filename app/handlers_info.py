@@ -91,6 +91,13 @@ async def handle_book_info(update, context, action, params):
         if author_translator_row:
             keyboard.append(author_translator_row)
 
+        # Show Series Books button - only if the book belongs to a series
+        series_id = book_info.get('seqid')
+        if series_id:
+            keyboard.append(
+                [InlineKeyboardButton(t('book.series_books', context), callback_data=f"show_series:{series_id}:msg")],
+            )
+
         keyboard.append(
             [InlineKeyboardButton(t('book.info', context), callback_data=f"book_details:{book_id}"),
              InlineKeyboardButton(t('book.reviews', context), callback_data=f"book_reviews:{book_id}"),

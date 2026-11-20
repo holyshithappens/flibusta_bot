@@ -3,7 +3,17 @@
 Все значимые изменения в проекте документируются в этом файле.
 
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.0.0/),
-и проект придерживается [Semantic Versioning](https://semver.org/lang/ru/).
+и проект придерживается [Semantic Versioning](https://semver.org/lang/ru/1.0.0).
+
+## [1.10.3] - 2026-11-20
+
+### Added
+- Отображение формата книги (из поля `cb_libbook.FileType`) в карточке книги (`app/database.py`, `app/tools.py`, `app/i18n/translations/{en,ru}.yaml`)
+- Кнопка «Книги серии» на карточке книги, ведущая к поиску книг по ID серии (`app/handlers_info.py`)
+- Поддержка поиска книг серии из карточки книги с показом индикатора загрузки и умным возвратом к предыдущему запросу (`app/handlers_search.py`, `app/handlers_utils.py`)
+
+### Changed
+- Загрузка больших файлов: `upload_book_file()` пробует tmpfiles.org только для книг размером до 99 МБ, иначе сразу идёт на buzzheavier.com (`app/tools.py`)
 
 ## [1.10.2] - 2026-11-18
 

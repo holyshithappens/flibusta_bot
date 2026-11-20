@@ -100,13 +100,7 @@ book:
   info: "ℹ️ Информация"
   author: "👤 Автор"
   translator: "👤 Переводчик"
-#  series: "📖 Серия"
-#  genre: "🏷️ Жанр"
-#  year: "📅 Год"
-#  size: "📦 Размер"
-#  rating: "⭐ Рейтинг"
-#  language: "🌐 Язык"
-#  format: "📄 Формат"
+  format: "📄 <b>Формат:</b>"
   authors: "👤 <b>Автор(ы):</b>"
   translators: "👤 <b>Переводчик(и):</b>"
   genres: "📑 <b>Жанр(ы):</b>"
@@ -122,6 +116,7 @@ book:
   reviews_title: "💬 <b>Отзывы о книге:</b>"
   not_specified: "Не указаны"
   unknown: "Неизвестно"
+  series_books: "📚 Книги серии"
 
 # Genres
 genres:

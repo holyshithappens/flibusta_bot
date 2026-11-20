@@ -1223,7 +1223,7 @@ class DatabaseBooks():
                        GROUP_CONCAT(DISTINCT CONCAT(an.AvtorID, ',', an.LastName, ' ', an.FirstName, ' ', an.MiddleName) SEPARATOR ',') as Authors,
                        GROUP_CONCAT(DISTINCT CONCAT(tn.AvtorID, ',', tn.LastName, ' ', tn.FirstName, ' ', tn.MiddleName) SEPARATOR ',') as Translators,
                        bp.File, b.FileSize, b.Pages, b.Lang, r.LibRate, b.BookId,
-                       sn.SeqID
+                       sn.SeqID, b.FileType
                 FROM cb_libbook b
                 LEFT JOIN cb_libavtor a ON a.BookID = b.BookID
                 LEFT JOIN cb_libavtorname an ON a.AvtorID = an.AvtorID
@@ -1242,7 +1242,7 @@ class DatabaseBooks():
                     group by r.BookId 
                     ) r on r.BookId = b.BookId
                 WHERE b.BookID = %s
-                GROUP BY b.Title, b.Year, b.SrcLang, sn.SeqName, bp.File, b.FileSize, b.Pages, b.Lang
+                GROUP BY b.Title, b.Year, b.SrcLang, sn.SeqName, bp.File, b.FileSize, b.Pages, b.Lang, b.FileType
             """, (book_id,))
             result = cursor.fetchone()
             cover_url = FlibustaClient.get_cover_url_direct(result[7]) if result[7] else None
@@ -1267,6 +1267,7 @@ class DatabaseBooks():
                 'rate': result[11],      # r.LibRate
                 'bookid': result[12],    # b.BookId
                 'seqid': result[13],     # sn.SeqID
+                'file_type': result[14], # b.FileType
             } if result else None
 
     async def get_book_details(self, book_id):

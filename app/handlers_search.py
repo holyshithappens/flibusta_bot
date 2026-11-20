@@ -97,7 +97,7 @@ async def handle_search_books(update: Update, context: CallbackContext):
     )
 
 
-async def async_search_books(context: CallbackContext, query_text: str, processing_msg, user, series_id=0, author_id=0, person_type='author', search_type=None):
+async def async_search_books(context: CallbackContext, query_text: str, processing_msg, user, series_id=0, author_id=0, person_type='author', search_type=None, from_book_info=False):
     """Асинхронная задача поиска книг"""
     try:
         start_time = time()
@@ -165,7 +165,7 @@ async def async_search_books(context: CallbackContext, query_text: str, processi
         )
 
         # Обрабатываем результаты
-        await process_search_books(context, books, found_books_count, processing_msg, query_text, user, author_id, person_type, search_type)
+        await process_search_books(context, books, found_books_count, processing_msg, query_text, user, author_id, person_type, search_type, from_book_info)
 
     except Exception as e:
         # Обработка ошибок
@@ -173,7 +173,7 @@ async def async_search_books(context: CallbackContext, query_text: str, processi
 
 
 async def process_search_books(context: CallbackContext, books, found_books_count: int, processing_msg, query_text: str,
-                               user, author_id=0, person_type='author', search_type=None):
+                                user, author_id=0, person_type='author', search_type=None, from_book_info=False):
     """Обработка и отображение результатов поиска"""
     series_name = None
     author_name = None
@@ -217,7 +217,7 @@ async def process_search_books(context: CallbackContext, books, found_books_coun
             set_current_person_type(context, person_type)
 
         # Собираем кнопки с книгами для настроенного вывода
-        keyboard = create_books_keyboard(page, pages_of_result, context, search_type)
+        keyboard = create_books_keyboard(page, pages_of_result, context, search_type, from_book_info=from_book_info)
 
         # формируем клавиатуру
         reply_markup = InlineKeyboardMarkup(keyboard)
@@ -394,9 +394,22 @@ async def handle_search_series_books(update, context, action, params):
         # Ищем книги серии в комбинации с предыдущим запросом
         query_text = get_last_search_query(context)
 
+        # Показываем сообщение о поиске книг в случае поиска книг серии из карточки книги (фото)
+        show_loading = len(params) > 1 and params[1] == 'msg'
+        if show_loading:
+            processing_msg = await query.message.reply_text(
+                t('search.loading', context),
+                parse_mode=ParseMode.HTML,
+                disable_notification=True
+            )
+            # Пустой поисковый запрос — показать все книги серии
+            query_text = ''
+        else:
+            processing_msg = query.message if query.message else query
+
         # Запускаем асинхронный поиск с указанием контекста поиска по сериям
         asyncio.create_task(
-            async_search_books(context, query_text, query.message if query.message else query, user, series_id=series_id, search_type=SEARCH_TYPE_SERIES)
+            async_search_books(context, query_text, processing_msg, user, series_id=series_id, search_type=SEARCH_TYPE_SERIES, from_book_info=show_loading)
         )
 
     except (ValueError, IndexError) as e:

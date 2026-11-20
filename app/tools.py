@@ -174,9 +174,10 @@ async def upload_to_buzzheavier(
 
 async def upload_book_file(file, file_name: str) -> Optional[str]:
     """Пробует tmpfiles.org, при неудаче — buzzheavier.com (аналог)."""
-    url = await upload_to_tmpfiles(file, file_name)
-    if url:
-        return url
+    if len(file) <= 99*1024*1024:
+        url = await upload_to_tmpfiles(file, file_name)
+        if url:
+            return url
     print("tmpfiles failed, falling back to buzzheavier.com")
     return await upload_to_buzzheavier(file, file_name)
 
@@ -319,6 +320,10 @@ def format_book_info(book_info, context):
         text += f"\n{t('book.pages',context)} {pages}"
     size = format_size(book_info["size"])
     text += f"\n{t('book.size',context)} {size}"
+    # Default book format from cb_libbook.FileType field
+    file_type = book_info.get("file_type")
+    if file_type:
+        text += f"\n{t('book.format',context)} {file_type.strip().lstrip('-').upper()}"
     if rate:
         text += f"\n{t('book.rating',context)} {rate:.1f}"
     # if book_id:

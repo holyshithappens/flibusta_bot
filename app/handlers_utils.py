@@ -391,7 +391,7 @@ def add_navigation_buttons(keyboard, search_type, page, pages, context):
         keyboard.append(navigation_buttons)
 
 
-def create_books_keyboard(page, pages_of_books, context, search_context=SEARCH_TYPE_BOOKS):
+def create_books_keyboard(page, pages_of_books, context, search_context=SEARCH_TYPE_BOOKS, from_book_info=False):
     """Создание клавиатуры с кнопками книг и кнопками навигации"""
     keyboard = []
 
@@ -416,8 +416,8 @@ def create_books_keyboard(page, pages_of_books, context, search_context=SEARCH_T
             # Добавляем кнопку скачивания CSV
             keyboard.append([InlineKeyboardButton(t("search.download",context), callback_data="download_books_csv")])
 
-            # Добавляем кнопку "Назад к сериям" только при поиске по сериям
-            if search_context == SEARCH_TYPE_SERIES:
+            # Добавляем кнопку "Назад к сериям" только при поиске по сериям (не из карточки книги)
+            if search_context == SEARCH_TYPE_SERIES and not from_book_info:
                 keyboard.append([InlineKeyboardButton(t("search.pagination.series",context), callback_data="back_to_series")])
 
             # Добавляем кнопку "Назад к авторам" только если пользователь в режиме поиска по авторам (не из аннотации)
