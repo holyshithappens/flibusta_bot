@@ -5,6 +5,23 @@
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.0.0/),
 и проект придерживается [Semantic Versioning](https://semver.org/lang/ru/1.0.0).
 
+## [1.11.0] - 2026-11-22
+
+### Added
+- Фильтр размера книг с множественным выбором: 10 фиксированных диапазонов вместо одиночного выбора `<800K`/`>800K` (`app/constants.py`)
+- Клавиатура выбора диапазонов размеров с галочками (по 2 кнопки в ряд), кнопкой сброса и подсчётом выбранных значений в меню настроек (`app/handlers_settings.py`, `app/handlers_callback.py`)
+- Константы `BOOK_SIZE_RANGES`, `BOOK_SIZE_RANGE_MAP`, `BOOK_SIZE_RANGE_ORDER`, `LEGACY_SIZE_FILTERS` (`app/constants.py`)
+- Хелпер `build_size_filter_condition()` для построения SQL-условия по диапазонам и метод `DatabaseSettings.clear_legacy_size_filters()` (`app/database.py`)
+
+### Changed
+- Удалён SQL-алиас `BookSizeCat`; фильтр по размеру теперь строится на числовых порогах `FileSize` для книг, серий, авторов/переводчиков, популярных книг и новинок (`app/database.py`)
+- Настройка `BookSize` теперь хранится как список ID диапазонов через запятую
+- Устаревшие значения фильтра размера `less800`/`more800` сбрасываются при старте бота (значимое изменение: пользователям нужно заново выбрать диапазоны)
+- Обновлена документация: `docs/USER_GUIDE.md`, `docs/FLIBUSTA_BOT_SPEC.md`
+
+### Localization
+- Новые ключи `common.size_limits.size_*` в `app/i18n/translations/{en,ru}.yaml`
+
 ## [1.10.3] - 2026-11-20
 
 ### Added
