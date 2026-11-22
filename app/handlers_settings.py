@@ -10,7 +10,7 @@ from .database import DB_BOOKS
 from .constants import SETTING_MAX_BOOKS, SETTING_LANG_SEARCH, SETTING_SIZE_LIMIT, \
     SETTING_BOOK_FORMAT, SETTING_SEARCH_TYPE, SETTING_OPTIONS, SETTING_TITLES, SETTING_RATING_FILTER, BOOK_RATINGS, \
     SETTING_SEARCH_AREA, SETTING_LOCALE, UI_SEPARATOR, SETTING_GENRE_FILTER, SETTING_YEAR_FILTER, \
-    ANCIENT_YEARS_THRESHOLD
+    ANCIENT_YEARS_THRESHOLD, BOOK_SIZE_RANGES, BOOK_SIZE_RANGE_MAP, BOOK_SIZE_RANGE_ORDER
 from .context import get_user_params, update_user_params
 from .core.structured_logger import structured_logger
 from .i18n import t, set_user_locale, get_setting_title
@@ -80,13 +80,16 @@ async def handle_set_size_limit(update, context, action, params):
     """Показывает настройки ограничения размера"""
     query = update.callback_query
     user_params = get_user_params(context)
-    current_value = user_params.BookSize
+    current_value = user_params.BookSize or ''
+
+    # Преобразуем текущее значение в список выбранных диапазонов
+    current_sizes = [s for s in current_value.split(',') if s]
 
     options = [
-        (value, t(label, context))
-        for value, label in SETTING_OPTIONS[SETTING_SIZE_LIMIT]
+        (size_id, t(label_key, context))
+        for size_id, label_key in SETTING_OPTIONS[SETTING_SIZE_LIMIT]
     ]
-    reply_markup = create_settings_keyboard(SETTING_SIZE_LIMIT, current_value, options, context)
+    reply_markup = create_size_filter_keyboard(current_sizes, options, context)
 
     await edit_or_reply_message(query, get_setting_title(SETTING_SIZE_LIMIT, context), reply_markup)
     # logger.log_user_action(query.from_user, "showed size limit setting for user")
@@ -149,6 +152,106 @@ async def handle_set_rating_filter(update, context, action, params):
     # logger.log_user_action(query.from_user, "showed rating filter setting")
 
 
+def create_size_filter_keyboard(current_sizes, options, context):
+    """Создает клавиатуру для множественного выбора диапазонов размера"""
+    keyboard = []
+    selected = set(current_sizes)
+
+    row = []
+    for value, display_text in options:
+        is_selected = str(value) in selected
+        emoji = "✔" if is_selected else ""
+        button_text = f"{emoji} {display_text}"
+
+        row.append(InlineKeyboardButton(
+            button_text,
+            callback_data=f"toggle_size_{value}"
+        ))
+        if len(row) == 2:
+            keyboard.append(row)
+            row = []
+    if row:
+        keyboard.append(row)
+
+    # Кнопка сброса
+    keyboard.append([InlineKeyboardButton(t("common.reset_all", context), callback_data="reset_sizes")])
+
+    # Кнопка назад
+    keyboard += create_back_button(context)
+
+    return InlineKeyboardMarkup(keyboard)
+
+
+async def handle_toggle_size(update, context, action, params):
+    """Обрабатывает переключение диапазона размера в фильтре"""
+    query = update.callback_query
+    size_value = action.removeprefix('toggle_size_')
+
+    if size_value not in BOOK_SIZE_RANGE_MAP:
+        return
+
+    current_filter = get_user_params(context).BookSize or ''
+    current_sizes = [s for s in current_filter.split(',') if s]
+
+    if size_value in current_sizes:
+        current_sizes.remove(size_value)
+    else:
+        current_sizes.append(size_value)
+
+    # Сохраняем в порядке, определенном BOOK_SIZE_RANGE_ORDER
+    current_sizes.sort(key=lambda s: BOOK_SIZE_RANGE_ORDER.get(s, 0))
+    new_filter = ','.join(current_sizes)
+    update_user_params(context, BookSize=new_filter)
+
+    # Обновляем клавиатуру
+    options = [
+        (size_id, t(label_key, context))
+        for size_id, label_key in SETTING_OPTIONS[SETTING_SIZE_LIMIT]
+    ]
+    reply_markup = create_size_filter_keyboard(current_sizes, options, context)
+
+    try:
+        await query.edit_message_text(t(SETTING_TITLES[SETTING_SIZE_LIMIT], context), reply_markup=reply_markup)
+    except BadRequest as e:
+        if "Message is not modified" not in str(e):
+            raise e
+
+    structured_logger.log_settings_change(
+        user_id=query.from_user.id,
+        username=query.from_user.username or query.from_user.first_name or "Unknown",
+        setting_name="BookSize",
+        old_value=current_filter,
+        new_value=new_filter,
+        chat_type=query.message.chat.type,
+        chat_id=query.message.chat.id
+    )
+
+
+async def handle_reset_sizes(update, context, action, params):
+    """Сбрасывает все выбранные диапазоны размера"""
+    query = update.callback_query
+    current_filter = get_user_params(context).BookSize or ''
+    update_user_params(context, BookSize='')
+
+    # Обновляем клавиатуру
+    options = [
+        (size_id, t(label_key, context))
+        for size_id, label_key in SETTING_OPTIONS[SETTING_SIZE_LIMIT]
+    ]
+    reply_markup = create_size_filter_keyboard([], options, context)
+
+    await query.edit_message_text(t(SETTING_TITLES[SETTING_SIZE_LIMIT], context), reply_markup=reply_markup)
+    structured_logger.log_settings_change(
+        user_id=query.from_user.id,
+        username=query.from_user.username or query.from_user.first_name or "Unknown",
+        setting_name="BookSize",
+        old_value=current_filter,
+        new_value="",
+        chat_type=query.message.chat.type,
+        chat_id=query.message.chat.id
+    )
+
+
 async def handle_set_actions(update, context, action, params):
     """Обрабатывает все set_ действия"""
     query = update.callback_query
@@ -191,21 +294,6 @@ async def handle_set_actions(update, context, action, params):
     #     setting_type = SETTING_SORT_ORDER
     #     new_value = action.removeprefix(f'set_{SETTING_SORT_ORDER}_to_')
     #     update_user_params(context, DateSortOrder=new_value)
-
-    elif action.startswith(f'set_{SETTING_SIZE_LIMIT}_to_'):
-        setting_type = SETTING_SIZE_LIMIT
-        old_value = user_params.BookSize
-        new_value = action.removeprefix(f'set_{SETTING_SIZE_LIMIT}_to_')
-        update_user_params(context, BookSize=new_value)
-        structured_logger.log_settings_change(
-            user_id=user.id,
-            username=user.username or user.first_name or "Unknown",
-            setting_name="BookSize",
-            old_value=old_value,
-            new_value=new_value,
-            chat_type="private",
-            chat_id=user.id
-        )
 
     elif action.startswith(f'set_{SETTING_BOOK_FORMAT}_to_'):
         setting_type = SETTING_BOOK_FORMAT
@@ -362,15 +450,10 @@ def create_settings_menu(context:CallbackContext):
             #             break
 
             elif setting_type == SETTING_SIZE_LIMIT:
-                # Ищем отображаемое значение в списке настроек
-                current_value = user_params.BookSize
-                for option in SETTING_OPTIONS[SETTING_SIZE_LIMIT]:
-                    if option == UI_SEPARATOR:
-                        continue
-                    value, display = option
-                    if value == current_value:
-                        current_display = f"({t(display,context)})" if value else ""
-                        break
+                current_value = getattr(user_params, 'BookSize', '') or ''
+                if current_value:
+                    size_count = len([s for s in current_value.split(',') if s in BOOK_SIZE_RANGE_MAP])
+                    current_display = f"({size_count})" if size_count else ""
 
             elif setting_type == SETTING_BOOK_FORMAT:
                 # Ищем отображаемое значение в списке настроек

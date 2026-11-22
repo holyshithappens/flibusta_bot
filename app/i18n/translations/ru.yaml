@@ -228,8 +228,16 @@ common:
 
   # Size limit options
   size_limits:
-    less800: "<800K"
-    more800: ">800K"
+    size_0_94k: "<94K"
+    size_94_320k: "94K-320K"
+    size_320_550k: "320K-550K"
+    size_550_770k: "550K-770K"
+    size_770_990k: "770K-990K"
+    size_990_1300k: "990K-1.3M"
+    size_1300_1700k: "1.3M-1.7M"
+    size_1700_2700k: "1.7M-2.7M"
+    size_2700_5800k: "2.7M-5.8M"
+    size_5800_plus: ">5.8M"
 
   # Format options
   formats:

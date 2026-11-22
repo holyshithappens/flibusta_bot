@@ -93,6 +93,24 @@ BOOK_RATINGS = {
 
 UI_SEPARATOR = "__NEWLINE__"
 
+# Size filter ranges: (size_id, lower_bytes, upper_bytes, label_key)
+# Ranges are half-open [lower, upper), except the last which is [lower, ∞).
+BOOK_SIZE_RANGES = (
+    ('size_0_94k', 0, 94_413, 'common.size_limits.size_0_94k'),
+    ('size_94_320k', 94_413, 321_677, 'common.size_limits.size_94_320k'),
+    ('size_320_550k', 321_677, 554_501, 'common.size_limits.size_320_550k'),
+    ('size_550_770k', 554_501, 771_786, 'common.size_limits.size_550_770k'),
+    ('size_770_990k', 771_786, 993_081, 'common.size_limits.size_770_990k'),
+    ('size_990_1300k', 993_081, 1_295_216, 'common.size_limits.size_990_1300k'),
+    ('size_1300_1700k', 1_295_216, 1_792_410, 'common.size_limits.size_1300_1700k'),
+    ('size_1700_2700k', 1_792_410, 2_799_511, 'common.size_limits.size_1700_2700k'),
+    ('size_2700_5800k', 2_799_511, 5_868_471, 'common.size_limits.size_2700_5800k'),
+    ('size_5800_plus', 5_868_471, None, 'common.size_limits.size_5800_plus'),
+)
+BOOK_SIZE_RANGE_MAP = {size_id: (lower, upper) for size_id, lower, upper, _label in BOOK_SIZE_RANGES}
+BOOK_SIZE_RANGE_ORDER = {size_id: index for index, (size_id, _l, _u, _label) in enumerate(BOOK_SIZE_RANGES)}
+LEGACY_SIZE_FILTERS = {"less800", "more800"}
+
 # Словарь опций для настроек
 SETTING_OPTIONS = {
     SETTING_MAX_BOOKS: [
@@ -100,9 +118,7 @@ SETTING_OPTIONS = {
         (40, '40')
     ],
     SETTING_SIZE_LIMIT: [
-        ('less800', 'common.size_limits.less800'),
-        ('more800', 'common.size_limits.more800'),
-        ('', 'common.reset')
+        (size_id, label_key) for size_id, _lower, _upper, label_key in BOOK_SIZE_RANGES
     ],
     SETTING_BOOK_FORMAT: [
         (BOOK_FORMAT_FB2, 'common.formats.fb2'),

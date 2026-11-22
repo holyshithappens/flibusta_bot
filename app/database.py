@@ -12,7 +12,8 @@ from .core.logging_schema import EventType
 from .flibusta_client import FlibustaClient, flibusta_client
 from .constants import FLIBUSTA_DB_SETTINGS_PATH, FLIBUSTA_DB_LOGS_PATH, MAX_BOOKS_SEARCH, \
     SETTING_SEARCH_AREA_B, SETTING_SEARCH_AREA_BA, SETTING_SEARCH_AREA_AA, MAX_SERIES_SEARCH, MAX_AUTHORS_SEARCH, \
-    POPULARITY_WEIGHT_RATE, POPULARITY_WEIGHT_RECS, POPULARITY_WEIGHT_REVIEWS, ANCIENT_YEARS_THRESHOLD
+    POPULARITY_WEIGHT_RATE, POPULARITY_WEIGHT_RECS, POPULARITY_WEIGHT_REVIEWS, ANCIENT_YEARS_THRESHOLD, \
+    BOOK_SIZE_RANGES, BOOK_SIZE_RANGE_MAP, LEGACY_SIZE_FILTERS
 from .tools import load_bot_news
 
 # from logger import logger
@@ -35,10 +36,6 @@ BASE_FIELDS = """
     b.Title,
     b.FileSize as BookSize,
     b.Year as SearchYear,
-    case 
-      when b.FileSize <= 800 * 1024 then 'less800'
-      when b.FileSize > 800 * 1024 then 'more800'
-    end as BookSizeCat,  
     an.LastName,
     an.FirstName, 
     an.MiddleName,
@@ -183,6 +180,34 @@ SQL_QUERY_USER_SETTINGS_INS_DEFAULT = """
 SQL_QUERY_USER_SETTINGS_UPD = """
     UPDATE UserSettings SET ? = ? WHERE USER_ID = ?
 """
+
+
+def build_size_filter_condition(size_limit: str | None, column: str = "BookSize") -> str:
+    """Build a SQL range condition from comma-separated size range IDs.
+
+    Returns an OR-joined expression such as
+    ``((BookSize >= 0 AND BookSize < 94413) OR ...)`` or an empty string
+    when no valid ranges are selected. Only numeric literals from the range
+    map are used; raw user text is never interpolated into SQL.
+    """
+    if not size_limit:
+        return ""
+
+    parts = []
+    for size_id in size_limit.split(','):
+        size_id = size_id.strip()
+        bounds = BOOK_SIZE_RANGE_MAP.get(size_id)
+        if bounds is None:
+            continue
+        lower, upper = bounds
+        if upper is None:
+            parts.append(f"({column} >= {lower})")
+        else:
+            parts.append(f"({column} >= {lower} AND {column} < {upper})")
+
+    if not parts:
+        return ""
+    return "(" + " OR ".join(parts) + ")"
 
 class Database:
     def __init__(self, db_path):
@@ -820,6 +845,22 @@ class DatabaseSettings(Database):
 
             conn.commit()
 
+    def clear_legacy_size_filters(self) -> int:
+        """Clears legacy single-choice size filter values (less800/more800).
+
+        Returns the number of affected rows. Idempotent and safe to run once
+        per process.
+        """
+        legacy_ids = [f"'{size_id}'" for size_id in LEGACY_SIZE_FILTERS]
+        placeholders = ", ".join(legacy_ids)
+        with self.connect() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                f"UPDATE UserSettings SET BookSize = '' WHERE BookSize IN ({placeholders})"
+            )
+            conn.commit()
+            return cursor.rowcount
+
     def update_last_news_date(self, user_id: int, date: str) -> None:
         """
         Updates the LastNewsDate for a specific user.
@@ -1434,7 +1475,7 @@ class DatabaseBooks():
                 AuthorID,
                 'author' as PersonType,
                 SearchLang,
-                BookSizeCat,
+                BookSize,
                 LibRate
             FROM ({sql_query_nested}) as subquery
             WHERE (LastName <> '' OR FirstName <> '' OR MiddleName <> '')
@@ -1450,7 +1491,7 @@ class DatabaseBooks():
                 TransID as AuthorID,
                 'translator' as PersonType,
                 SearchLang,
-                BookSizeCat,
+                BookSize,
                 LibRate
             FROM ({sql_query_nested}) as subquery
             WHERE (TransLastName <> '' OR TransFirstName <> '' OR TransMiddleName <> '')
@@ -1495,11 +1536,9 @@ class DatabaseBooks():
             conditions.append(f"b.Lang = '{lang.lower()}'")
 
         # Size filter uses actual FileSize column, not BookSizeCat alias
-        if size_limit:
-            if size_limit == 'less800':
-                conditions.append("b.FileSize <= 819200")  # 800 * 1024
-            elif size_limit == 'more800':
-                conditions.append("b.FileSize > 819200")
+        size_condition = build_size_filter_condition(size_limit, column="b.FileSize")
+        if size_condition:
+            conditions.append(size_condition)
 
         # Rating filter uses actual LibRate from joined table, not alias
         if rating_filter and rating_filter != '':
@@ -1736,8 +1775,9 @@ class DatabaseBooks():
             conditions.append(f"SearchLang = '{lang.upper()}'")
 
         # Добавляем ограничение по размеру книг, если задан в настройках пользователя
-        if size_limit:
-            conditions.append(f"BookSizeCat = '{size_limit}'")
+        size_condition = build_size_filter_condition(size_limit, column="BookSize")
+        if size_condition:
+            conditions.append(size_condition)
 
         # ДОБАВЛЯЕМ ФИЛЬТРАЦИЮ ПО РЕЙТИНГУ
         if rating_filter and rating_filter != '':

@@ -15,7 +15,8 @@ from .handlers_settings import create_rating_filter_keyboard, show_settings_menu
     handle_set_max_books, handle_set_lang_search, handle_set_size_limit, handle_set_book_format, \
     handle_set_search_type, handle_set_rating_filter, handle_set_search_area, handle_set_locale, \
     handle_set_genre_filter, create_genre_filter_parent_keyboard, \
-    handle_set_year_filter, handle_toggle_year, handle_clear_all_years
+    handle_set_year_filter, handle_toggle_year, handle_clear_all_years, \
+    handle_toggle_size, handle_reset_sizes
 from .handlers_utils import create_authors_keyboard, create_series_keyboard, handle_send_file, generate_books_csv, \
     create_genre_filter_keyboard
 from .constants import SETTING_MAX_BOOKS, SETTING_LANG_SEARCH, \
@@ -110,6 +111,15 @@ async def handle_private_callback(update, context, action, params):
     # Добавим обработку toggle рейтингов
     if action.startswith('toggle_rating_'):
         await handle_toggle_rating(update, context, action, params)
+        return
+
+    # Size filter handlers
+    if action.startswith('toggle_size_'):
+        await handle_toggle_size(update, context, action, params)
+        return
+
+    if action == 'reset_sizes':
+        await handle_reset_sizes(update, context, action, params)
         return
 
     # Year filter handlers

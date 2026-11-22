@@ -43,6 +43,11 @@ class ContextManager:
         """Ленивая инициализация БД"""
         if cls._db_settings is None:
             cls._db_settings = DatabaseSettings()
+            # Очищаем устаревшие значения фильтра размера (less800/more800) один раз
+            try:
+                cls._db_settings.clear_legacy_size_filters()
+            except Exception as e:
+                print(f"Note: Could not clear legacy size filters: {e}")
 
     @classmethod
     def _get_ids_from_context(cls, context: CallbackContext) -> tuple[Optional[int], Optional[int]]:

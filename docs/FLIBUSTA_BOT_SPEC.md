@@ -291,7 +291,7 @@ WHERE EventType = 'broadcast.failed';
 | BookFormat | fb2 / epub / mobi |
 | SearchType | books / series / authors / translators |
 | Rating | 0–5 |
-| BookSize | less800 / more800 |
+| BookSize | size_0_94k / size_94_320k / size_320_550k / size_550_770k / size_770_990k / size_990_1300k / size_1300_1700k / size_1700_2700k / size_2700_5800k / size_5800_plus (comma-separated multi-select) |
 | SearchArea | b / ba / aa |
 | Locale | ru / en |
 
