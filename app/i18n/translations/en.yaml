@@ -294,6 +294,7 @@ welcome:
     /help - help with search queries
     /genres - browse available genres
     /pop - popular books and new releases
+    /pub - published books
     /set - search and display settings
     /donate - support the developer
 
