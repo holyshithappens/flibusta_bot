@@ -25,6 +25,8 @@ class EventType(Enum):
     SEARCH_POPULAR = "search.popular"
     BOOK_INFO_VIEW = "book.info.view"
     BOOK_DOWNLOAD = "book.download"
+    BOOK_PUBLISH = "book.publish"
+    BOOK_READ = "book.read"
     AUTHOR_INFO_VIEW = "author.info.view"
     SETTINGS_CHANGE = "settings.change"
     GENRES_VIEW = "genres.view"

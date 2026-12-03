@@ -7,7 +7,8 @@ from telegram.ext import Application, CommandHandler, MessageHandler, filters, C
 from telegram.request import HTTPXRequest
 from telegram.error import Forbidden, BadRequest, TimedOut
 
-from .handlers_basic import start_cmd, genres_cmd, settings_cmd, donate_cmd, help_cmd, about_cmd, news_cmd, pop_cmd
+from .handlers_basic import start_cmd, genres_cmd, settings_cmd, donate_cmd, help_cmd, about_cmd, news_cmd, pop_cmd, \
+    pub_cmd
 from .handlers_info import handle_book_by_id, handle_author_by_id
 from .handlers_search import handle_message
 from .handlers_callback import button_callback
@@ -65,7 +66,7 @@ async def set_commands(application: Application):
     for locale in ['ru','en']:
         commands = [
             BotCommand(cmd, t(f"commands.{cmd}", locale=locale))
-            for cmd in ['start','news','about','help','genres','pop','set','donate']
+            for cmd in ['start','news','about','help','genres','pop','pub','set','donate']
         ]
         await application.bot.set_my_commands(commands,language_code=locale)
 
@@ -141,6 +142,7 @@ def main():
     application.add_handler(CommandHandler("help", help_cmd))
     application.add_handler(CommandHandler("genres", genres_cmd))
     application.add_handler(CommandHandler("pop", pop_cmd))
+    application.add_handler(CommandHandler("pub", pub_cmd))
     # application.add_handler(CommandHandler("langs", langs_cmd))
     application.add_handler(CommandHandler("set", settings_cmd))
     application.add_handler(CommandHandler("donate", donate_cmd))

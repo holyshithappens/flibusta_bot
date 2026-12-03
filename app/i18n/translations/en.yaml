@@ -16,6 +16,7 @@ commands:
   news: "Bot news"
   genres: "Book genres"
   pop: "Popular and new"
+  pub: "Published books"
   set: "Settings"
   donate: "Donate"
   book: "View book by ID"
@@ -111,6 +112,9 @@ book:
   not_specified: "Not specified"
   unknown: "Unknown"
   series_books: "📚 Series books"
+  read: "📖 Read"
+  delete_publication: "🗑 Delete publication"
+  published_link: "🔗 <a href='{url}'>Read on telegra.ph</a> ({views})"
 
 # Genres
 genres:
@@ -404,3 +408,19 @@ direct_id:
   book_usage: "📖 <b>Usage:</b> /b <book_id>\n\nExample: <code>/b 12345</code>"
   author_usage: "👤 <b>Usage:</b> /a <author_id>\n\nExample: <code>/a 678</code>"
   invalid_id: "❌ <b>Invalid ID</b>\n\nPlease provide a numeric ID.\n\nExamples:\n<code>/b 12345</code> - View book info\n<code>/a 678</code> - View author info"
+
+# Published books (/pub)
+pub:
+  title: "📚 <b>Published books</b>"
+  empty: "😞 No published books yet."
+  deleted: "✅ Publication deleted."
+  not_found: "ℹ️ Publication not found."
+
+# Reading on telegra.ph
+telegraph:
+  publishing: "⏳ <i>Publishing book on telegra.ph, please wait...</i>"
+  failed: "❌ Failed to publish the book."
+  too_big: "❌ The book is too large to read."
+  not_eligible: "❌ The book is not available for reading."
+  prev: "← Prev"
+  next: "Next →"

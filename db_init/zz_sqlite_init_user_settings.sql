@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS UserSettings (
                     SearchArea TEXT DEFAULT 'b',
                     Locale VARCHAR(5) DEFAULT '',
                     GenreFilter TEXT DEFAULT '',
+                    IsAdmin BOOLEAN DEFAULT (FALSE),
                     PRIMARY KEY(User_ID)
                 );
 
@@ -21,3 +22,4 @@ CREATE UNIQUE INDEX IF NOT EXISTS IXUserSettings_User_ID
                 ON UserSettings (User_ID);
 
 ALTER TABLE UserSettings ADD YearFilter TEXT DEFAULT ('');
+ALTER TABLE UserSettings ADD IsAdmin BOOLEAN DEFAULT (FALSE);

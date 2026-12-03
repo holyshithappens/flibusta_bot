@@ -8,6 +8,7 @@ FLIBUSTA_LOG_PATH = './logs'
 #FLIBUSTA_DB_BOOKS_PATH = f"{PREFIX_FILE_PATH}/Flibusta_FB2_local.hlc2"
 FLIBUSTA_DB_SETTINGS_PATH = f"{PREFIX_FILE_PATH}/FlibustaSettings.sqlite"
 FLIBUSTA_DB_LOGS_PATH = f"{PREFIX_FILE_PATH}/FlibustaLogs.sqlite"
+FLIBUSTA_DB_PUBLISHED_PATH = f"{PREFIX_FILE_PATH}/FlibustaPublished.sqlite"
 
 # пути для резервных копий
 BACKUP_TMP_PATH = PREFIX_TMP_PATH
@@ -26,6 +27,15 @@ MAX_SERIES_SEARCH = 100
 
 #WEB
 FLIBUSTA_BASE_URL = "https://www.flibusta.is"
+
+# Telegraph (telegra.ph) reading settings
+TELEGRAPH_API_BASE = "https://api.telegra.ph"
+# Максимальный размер "лёгкой" FB2-книги для чтения (в байтах)
+TELEGRAPH_MAX_BOOK_SIZE = int(os.getenv("TELEGRAPH_MAX_BOOK_SIZE", 1048576))
+# Максимальный размер JSON-контента одной страницы Telegraph (в байтах)
+TELEGRAPH_PAGE_CONTENT_LIMIT = int(os.getenv("TELEGRAPH_PAGE_CONTENT_LIMIT", 65536))
+# Имя автора, под которым публикуются страницы
+TELEGRAPH_AUTHOR_NAME = os.getenv("TELEGRAPH_AUTHOR_NAME", "Holy")
 
 # Tor/Onion settings
 FLIBUSTA_ONION_URL = os.getenv("FLIBUSTA_ONION_URL", "http://flibustaongezhld6dibs2dps6vm4nvqg2kp7vgowbu76tzopgnhazqd.onion")

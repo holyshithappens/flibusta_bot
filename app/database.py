@@ -15,6 +15,7 @@ from .constants import FLIBUSTA_DB_SETTINGS_PATH, FLIBUSTA_DB_LOGS_PATH, MAX_BOO
     POPULARITY_WEIGHT_RATE, POPULARITY_WEIGHT_RECS, POPULARITY_WEIGHT_REVIEWS, ANCIENT_YEARS_THRESHOLD, \
     BOOK_SIZE_RANGES, BOOK_SIZE_RANGE_MAP, LEGACY_SIZE_FILTERS
 from .tools import load_bot_news
+from .repositories.published_repository import PublishedBooksRepository
 
 # from logger import logger
 
@@ -23,10 +24,10 @@ Book = namedtuple('Book',
                     'SearchYear', 'LibRate', 'SeriesTitle', 'Relevance',
                     'SrcLang', 'TransLastName', 'TransFirstName', 'TransMiddleName', 'TransID'])
 UserSettingsType = namedtuple('UserSettingsType',
-                              ['User_ID', 'MaxBooks', 'Lang',
-                               # 'DateSortOrder',
-                               'BookFormat', 'LastNewsDate', 'IsBlocked', 'BookSize', 'SearchType', 'Rating', 'SearchArea',
-                               'Locale', 'GenreFilter', 'YearFilter'])  # User's preferred UI language (empty = auto-detect); GenreFilter = comma-separated genre IDs; YearFilter = comma-separated year bin IDs
+                               ['User_ID', 'MaxBooks', 'Lang',
+                                # 'DateSortOrder',
+                                'BookFormat', 'LastNewsDate', 'IsBlocked', 'BookSize', 'SearchType', 'Rating', 'SearchArea',
+                                'Locale', 'GenreFilter', 'YearFilter', 'IsAdmin'])  # User's preferred UI language (empty = auto-detect); GenreFilter = comma-separated genre IDs; YearFilter = comma-separated year bin IDs; IsAdmin = per-user admin flag (manual SQL)
 
 # SQL-запросы
 # Базовые поля для SELECT
@@ -1311,6 +1312,34 @@ class DatabaseBooks():
                 'file_type': result[14], # b.FileType
             } if result else None
 
+    def get_books_by_ids(self, book_ids, locale: str = 'ru'):
+        """Возвращает Book namedtuples по набору book_id, сохраняя порядок book_ids.
+
+        Переиспользует BASE_FIELDS + get_base_joins; дубликаты соединений
+        (несколько авторов/серий) устраняются через ROW_NUMBER.
+        """
+        if not book_ids:
+            return []
+        unique_ids = list(dict.fromkeys(book_ids))
+        placeholders = ', '.join(['%s'] * len(unique_ids))
+        select_fields = ', '.join(Book._fields)
+        sql_query = f"""
+        SELECT {select_fields} FROM (
+            SELECT {BASE_FIELDS}, 1 AS Relevance,
+                   ROW_NUMBER() OVER (PARTITION BY b.BookId ORDER BY b.BookId) AS rn
+            FROM cb_libbook b
+            {get_base_joins(locale)}
+            WHERE b.BookID IN ({placeholders})
+        ) subq
+        WHERE rn = 1
+        """
+        with self.connect() as conn:
+            cursor = conn.cursor(buffered=True)
+            cursor.execute(sql_query, tuple(unique_ids))
+            rows = cursor.fetchall()
+        books_by_id = {book.FileName: book for book in (Book(*row) for row in rows)}
+        return [books_by_id[book_id] for book_id in book_ids if book_id in books_by_id]
+
     async def get_book_details(self, book_id):
         """Получает детальную информацию о книге с обложкой и аннотацией"""
         with self.connect() as conn:
@@ -1897,3 +1926,4 @@ DB_BOOKS = DatabaseBooks({
 })
 
 DB_LOGS = DatabaseLogs()
+DB_PUBLISHED = PublishedBooksRepository()

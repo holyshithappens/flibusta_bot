@@ -1,6 +1,7 @@
 from telegram import Update
 from telegram.ext import CallbackContext
 
+from .context import update_user_params
 from .core.structured_logger import structured_logger
 from .i18n import t, get_or_detect_locale
 
@@ -17,6 +18,8 @@ async def successful_payment(update: Update, context: CallbackContext):
     user = update.message.from_user
     # Initialize locale on first access
     get_or_detect_locale(update, context)
+    # Донатившим звёзды даём права администратора
+    update_user_params(context, IsAdmin=True)
     # Отправляем благодарность
     await update.message.reply_photo(
         photo='https://gifdb.com/images/high/robocop-thank-you-for-your-cooperation-gqen0zm4lhjdh14d.webp',

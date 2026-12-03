@@ -8,7 +8,7 @@ from telegram.ext import CallbackContext
 from .database import DB_BOOKS
 from .handlers_group import handle_group_callback
 from .handlers_info import handle_close_info, handle_book_reviews, handle_book_info, handle_book_details, \
-    handle_author_info, add_close_button_to_message
+    handle_author_info, add_close_button_to_message, handle_read_book, handle_delete_publication
 from .handlers_search import handle_authors_page_change, handle_series_page_change, handle_books_page_change, \
     handle_search_series_books, handle_search_author_books, handle_search_books
 from .handlers_settings import create_rating_filter_keyboard, show_settings_menu, handle_set_actions, \
@@ -103,6 +103,8 @@ async def handle_private_callback(update, context, action, params):
         'book_details': handle_book_details,
         'author_info': handle_author_info,
         'book_reviews': handle_book_reviews,
+        'read_book': handle_read_book,
+        'pub_delete': handle_delete_publication,
         'close_info': handle_close_info,
         'close_message': handle_close_message,
         'download_books_csv': handle_download_books_csv,  # CSV export handler

@@ -5,15 +5,16 @@ from telegram.ext import CallbackContext
 from telegram.constants import ParseMode
 
 from .handlers_settings import show_settings_menu
-from .handlers_utils import add_close_button
+from .handlers_utils import add_close_button, create_books_keyboard
 from .tools import get_latest_news #, get_platform_recommendations
-from .constants import SHOW_POPULAR_ALL_TIME, SHOW_POPULAR_30_DAYS, SHOW_POPULAR_7_DAYS, SHOW_NOVELTY
-from .database import DB_BOOKS
+from .constants import SHOW_POPULAR_ALL_TIME, SHOW_POPULAR_30_DAYS, SHOW_POPULAR_7_DAYS, SHOW_NOVELTY, \
+    SEARCH_TYPE_BOOKS
+from .database import DB_BOOKS, DB_PUBLISHED
 from .core.structured_logger import structured_logger
 from .health import log_stats
 from .core.logging_schema import EventType
 from .i18n import t, get_or_detect_locale
-from .context import get_user_params, update_user_params
+from .context import get_user_params, update_user_params, set_books
 
 # ===== КОНСТАНТЫ И КОНФИГУРАЦИЯ =====
 CONTACT_INFO = {'email': os.getenv("FEEDBACK_EMAIL", "не указан"),
@@ -111,6 +112,43 @@ async def pop_cmd(update: Update, context: CallbackContext):
     reply_markup = InlineKeyboardMarkup(keyboard)
 
     await update.message.reply_text(t('popular.title', context), reply_markup=reply_markup)
+
+
+async def pub_cmd(update: Update, context: CallbackContext):
+    """Показывает список книг, опубликованных на telegra.ph (/pub)."""
+    locale = get_or_detect_locale(update, context)
+
+    ids = DB_PUBLISHED.list_ids()
+    if not ids:
+        await update.message.reply_text(t('pub.empty', context))
+        return
+
+    books = DB_BOOKS.get_books_by_ids(ids, locale)
+    if not books:
+        await update.message.reply_text(t('pub.empty', context))
+        return
+
+    user_params = get_user_params(context)
+    max_books = user_params.MaxBooks if user_params else 20
+    pages = [books[i:i + max_books] for i in range(0, len(books), max_books)]
+    set_books(context, pages, len(books))
+
+    keyboard = create_books_keyboard(0, pages, context, SEARCH_TYPE_BOOKS)
+    reply_markup = InlineKeyboardMarkup(keyboard)
+
+    await update.message.reply_text(
+        t('pub.title', context), reply_markup=reply_markup, parse_mode=ParseMode.HTML
+    )
+
+    user = update.message.from_user
+    structured_logger.log_user_action(
+        event_type=EventType.BOOK_PUBLISH,
+        user_id=user.id,
+        username=user.username or user.first_name or "Unknown",
+        data={"published_count": len(books)},
+        chat_type="private",
+        chat_id=user.id,
+    )
 
 
 # async def langs_cmd(update: Update, context: CallbackContext):
