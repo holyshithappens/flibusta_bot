@@ -21,7 +21,7 @@ from .constants import (
 )
 from .flibusta_client import flibusta_client
 from .telegraph_client import get_telegraph_client, TelegraphError
-from .fb2_transformer import transform_fb2, build_nav_footer
+from .fb2_transformer import transform_fb2, build_nav_footer, rewrite_note_links
 
 
 # ===== TELEGRAPH READING HELPERS =====
@@ -258,7 +258,7 @@ async def handle_read_book(update, context, action, params):
             await processing_msg.edit_text(t('telegraph.failed', context))
             return
 
-        metadata, pages = transform_fb2(book_data, TELEGRAPH_PAGE_CONTENT_LIMIT)
+        metadata, pages, link_map = transform_fb2(book_data, TELEGRAPH_PAGE_CONTENT_LIMIT)
         if not pages:
             await processing_msg.edit_text(t('telegraph.failed', context))
             return
@@ -267,8 +267,17 @@ async def handle_read_book(update, context, action, params):
         author = metadata.get("author") or TELEGRAPH_AUTHOR_NAME
         # Заголовок страницы: "Автор - Название".
         title = f"{author} - {book_title}" if author and book_title else (book_title or author)
+        rewriter = (
+            (lambda content, created: rewrite_note_links(content, link_map, created))
+            if link_map
+            else None
+        )
         created = await client.publish(
-            title, author, pages, lambda prev, nxt: build_nav_footer(prev, nxt, context)
+            title,
+            author,
+            pages,
+            lambda prev, nxt: build_nav_footer(prev, nxt, context),
+            link_rewriter=rewriter,
         )
 
         now = datetime.now().isoformat()

@@ -85,14 +85,18 @@ class TelegraphClient:
         author_name: str,
         pages: List[List[Dict[str, Any]]],
         footer_builder: Callable[[Optional[str], Optional[str]], Dict[str, Any]],
+        link_rewriter: Optional[Callable[[List[Dict[str, Any]], List[Dict[str, Any]]], List[Dict[str, Any]]]] = None,
     ) -> List[Dict[str, Any]]:
-        """Создаёт все страницы, затем дописывает навигационный футер.
+        """Создаёт все страницы, затем дописывает футер и переписывает ссылки.
 
         Args:
             title: Заголовок книги (для первой страницы).
             author_name: Имя автора.
             pages: Список страниц, каждая — список Telegraph-нод.
             footer_builder: Функция (prev_url, next_url) -> node футера.
+            link_rewriter: Функция (content, created) -> content, вызывается
+                после создания всех страниц (для переписывания ссылок на
+                абсолютные URL, напр. сносок).
 
         Returns:
             Список dict с ключами path и url для каждой страницы.
@@ -109,7 +113,10 @@ class TelegraphClient:
             next_url = created[index + 1]["url"] if index < total - 1 else None
             footer = footer_builder(prev_url, next_url)
             page_title = title if index == 0 else f"{title} (cont. {index + 1})"
-            content = list(pages[index]) + [footer]
+            content = list(pages[index])
+            if link_rewriter is not None:
+                content = link_rewriter(content, created)
+            content = content + [footer]
             await self.edit_page(page["path"], page_title, author_name, content)
 
         return created
