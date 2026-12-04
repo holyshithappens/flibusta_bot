@@ -5,6 +5,29 @@
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.0.0/),
 и проект придерживается [Semantic Versioning](https://semver.org/lang/ru/1.0.0).
 
+## [1.12.0] - 2026-12-04
+
+### Added
+- Чтение лёгких FB2-книг на telegra.ph: кнопка «📖 Читать» в карточке книги для книг FB2 размером до `TELEGRAPH_MAX_BOOK_SIZE` (по умолчанию 1 МБ) (`app/handlers_info.py`, `app/fb2_transformer.py`, `app/telegraph_client.py`)
+- Публикация книги как связанных страниц Telegraph с навигацией «Вперёд →» и автоматическим дожимом футера после создания страниц (`app/telegraph_client.py`)
+- Трансформация FB2 в Telegraph-ноды: разбиение на страницы по лимиту контента, корректные переносы строк в заголовках/эпиграфах, сноски в конце книги с рабочими якорями-ссылками (`app/fb2_transformer.py`)
+- Хранение опубликованных страниц в SQLite (`PublishedBooksRepository`, `data/FlibustaPublished.sqlite`) и метод `DatabaseBooks.get_books_by_ids()` (`app/repositories/published_repository.py`, `app/database.py`)
+- Команда `/pub` со списком опубликованных книг и пагинацией (`app/handlers_basic.py`, `app/main.py`)
+- Удаление публикации для администраторов: кнопка «🗑 Удалить публикацию» вместо «Читать» при наличии опубликованной страницы (`app/handlers_info.py`)
+- Флаг `IsAdmin` в таблице `UserSettings` (per-user, выставляется вручную SQL); донатившим Telegram Stars флаг ставится автоматически (`db_init/zz_sqlite_init_user_settings.sql`, `app/handlers_payments.py`)
+- Standalone-скрипт создания аккаунта Telegraph `tools/telegraph_create_account.py`
+- Переменные окружения `TELEGRAPH_ACCESS_TOKEN`, `TELEGRAPH_AUTHOR_NAME`, `TELEGRAPH_MAX_BOOK_SIZE`, `TELEGRAPH_PAGE_CONTENT_LIMIT` (`.env.example`)
+
+### Changed
+- Проверка доступности опубликованной страницы и показ просмотров гейтом по `last_checked_at` (раз в час); мёртвые строки удаляются перед рендером карточки
+- Публикация учитывает рост ссылок-сноок при разбиении на страницы (бюджет `LINK_EXPAND_BYTES`), чтобы не ловить `CONTENT_TOO_BIG`
+
+### Fixed
+- Автоматический повтор при `FLOOD_WAIT_<N>` от Telegraph и пауза между запросами при публикации больших книг (`app/telegraph_client.py`)
+
+### Localization
+- Новые ключи `book.read`, `book.delete_publication`, `book.published_link`, `pub.*`, `telegraph.*`, `commands.pub` в `app/i18n/translations/{en,ru}.yaml`
+
 ## [1.11.0] - 2026-11-22
 
 ### Added

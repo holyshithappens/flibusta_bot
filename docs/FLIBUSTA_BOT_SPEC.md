@@ -42,8 +42,9 @@ Telegram Bot API
 | **Admin** | Admin panel & broadcast | `admin.py` |
 | **i18n** | Localization (RU/EN) | `i18n/i18n.py`, `i18n/locale_manager.py`, `i18n/translations/` |
 | **Logging** | Structured JSON logging | `core/logging_schema.py`, `core/structured_logger.py` |
-| **Repositories** | SQLite data access | `repositories/base_sqlite.py`, `repositories/logs_repository.py` |
+| **Repositories** | SQLite data access | `repositories/base_sqlite.py`, `repositories/logs_repository.py`, `repositories/published_repository.py` |
 | **Client** | Flibusta HTTP client | `flibusta_client.py` |
+| **Telegraph** | telegra.ph publishing & FB2 transform | `telegraph_client.py`, `fb2_transformer.py`, `tools/telegraph_create_account.py` |
 | **Health** | Monitoring & cleanup | `health.py` |
 | **Tools** | Utility functions (formatting, FB2 parsing) | `tools.py` |
 
@@ -58,8 +59,17 @@ Telegram Bot API
 - `/news` — Latest bot updates
 - `/genres` — Browse genres
 - `/pop` — Popular books and new releases
+- `/pub` — Published books (reading on telegra.ph)
 - `/set` — Search preferences
 - `/donate` — Support via Telegram Stars
+
+### Reading on telegra.ph
+- Light FB2 books (size ≤ `TELEGRAPH_MAX_BOOK_SIZE`, default 1 MB) get a **Read** button in the book card
+- Publishing splits the book into linked Telegraph pages with a "Next →" footer and end-of-book footnotes (with working anchors)
+- Published pages are stored in SQLite (`FlibustaPublished.sqlite`) and listed via `/pub`
+- Book card shows the telegra.ph link + view count (availability re-checked hourly via `last_checked_at`); dead rows are purged
+- Admins (`UserSettings.IsAdmin`) see a **Delete publication** button instead of Read; Telegram Stars donors are granted `IsAdmin` automatically
+- `FLOOD_WAIT_<N>` responses are retried automatically with pacing between requests
 
 ### Search
 - Full-text search across title, author, **translator**, genre, series, year
@@ -130,7 +140,22 @@ CREATE TABLE UserSettings (
     SearchArea TEXT DEFAULT 'b',
     Locale VARCHAR(5) DEFAULT 'ru',
     IsBlocked BOOLEAN DEFAULT FALSE,
+    IsAdmin BOOLEAN DEFAULT FALSE,
     LastNewsDate VARCHAR(10) DEFAULT '2000-01-01'
+);
+```
+
+### SQLite — FlibustaPublished.sqlite
+
+```sql
+CREATE TABLE PublishedBooks (
+    book_id INTEGER PRIMARY KEY,
+    first_page_url TEXT NOT NULL,
+    first_page_path TEXT NOT NULL,
+    page_paths_json TEXT,
+    page_count INTEGER,
+    created_at TEXT,
+    last_checked_at TEXT
 );
 ```
 
@@ -337,6 +362,12 @@ DONATE_TRX=<address>
 
 # VPS
 VPS_EXPIRY_DATE=2026-07-25
+
+# Telegraph (telegra.ph) reading
+TELEGRAPH_ACCESS_TOKEN=<token>      # created via tools/telegraph_create_account.py
+TELEGRAPH_AUTHOR_NAME=Holy
+TELEGRAPH_MAX_BOOK_SIZE=1048576     # max FB2 size for reading (bytes)
+TELEGRAPH_PAGE_CONTENT_LIMIT=65536  # max JSON content per Telegraph page (bytes)
 ```
 
 ---
