@@ -5,13 +5,19 @@
 TELEGRAPH_ACCESS_TOKEN и никогда не логируется.
 """
 
+import asyncio
 import json
 import os
+import re
 from typing import Any, Callable, Dict, List, Optional, cast
 
 import aiohttp
 
 from .constants import TELEGRAPH_API_BASE
+
+FLOOD_WAIT_RE = re.compile(r"FLOOD_WAIT_(\d+)")
+# Пауза между запросами при публикации, чтобы не ловить FLOOD_WAIT.
+PUBLISH_DELAY_SECONDS = 0.5
 
 
 class TelegraphError(Exception):
@@ -25,25 +31,35 @@ class TelegraphClient:
         self.access_token = access_token if access_token is not None else os.getenv("TELEGRAPH_ACCESS_TOKEN")
         self.api_base = api_base.rstrip("/")
 
-    async def _post(self, method: str, data: Dict[str, Any]) -> Dict[str, Any]:
+    async def _post(self, method: str, data: Dict[str, Any], max_retries: int = 8) -> Dict[str, Any]:
         if not self.access_token and method != "getPage":
             raise TelegraphError("TELEGRAPH_ACCESS_TOKEN is not configured")
 
         url = f"{self.api_base}/{method}"
         timeout = aiohttp.ClientTimeout(total=60)
         async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.post(url, data=data) as response:
-                body = await response.text()
-                if response.status != 200:
-                    raise TelegraphError(f"{method} HTTP {response.status}: {body[:300]}")
-                try:
-                    payload = json.loads(body)
-                except json.JSONDecodeError as exc:
-                    raise TelegraphError(f"{method} invalid JSON: {body[:300]}") from exc
+            for attempt in range(max_retries + 1):
+                async with session.post(url, data=data) as response:
+                    body = await response.text()
+                    if response.status != 200:
+                        raise TelegraphError(f"{method} HTTP {response.status}: {body[:300]}")
+                    try:
+                        payload = json.loads(body)
+                    except json.JSONDecodeError as exc:
+                        raise TelegraphError(f"{method} invalid JSON: {body[:300]}") from exc
 
-        if not payload.get("ok"):
-            raise TelegraphError(f"{method} error: {payload.get('error')}")
-        return cast(Dict[str, Any], payload["result"])
+                if payload.get("ok"):
+                    return cast(Dict[str, Any], payload["result"])
+
+                error = str(payload.get("error") or "")
+                match = FLOOD_WAIT_RE.search(error)
+                if match and attempt < max_retries:
+                    # Telegraph просит подождать N секунд перед повтором.
+                    await asyncio.sleep(int(match.group(1)) + 1)
+                    continue
+                raise TelegraphError(f"{method} error: {error}")
+
+        raise TelegraphError(f"{method} error: max retries exceeded")
 
     async def create_page(self, title: str, author_name: str, content: List[Dict[str, Any]]) -> Dict[str, Any]:
         """Создаёт страницу и возвращает result (path, url, ...)."""
@@ -107,6 +123,8 @@ class TelegraphClient:
             page_title = title if index == 0 else f"{title} (cont. {index + 1})"
             result = await self.create_page(page_title, author_name, content)
             created.append({"path": result["path"], "url": result["url"]})
+            if index < total - 1:
+                await asyncio.sleep(PUBLISH_DELAY_SECONDS)
 
         for index, page in enumerate(created):
             prev_url = created[index - 1]["url"] if index > 0 else None
@@ -118,6 +136,8 @@ class TelegraphClient:
                 content = link_rewriter(content, created)
             content = content + [footer]
             await self.edit_page(page["path"], page_title, author_name, content)
+            if index < total - 1:
+                await asyncio.sleep(PUBLISH_DELAY_SECONDS)
 
         return created
 
