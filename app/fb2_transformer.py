@@ -25,6 +25,8 @@ HEADING_TAGS = {"h3", "h4", "h5", "h6"}
 KEEP_EMPTY_TAGS = {"br", "hr", "img"}
 # Место под футер Prev/Next, резервируемое при разбиении на страницы.
 FOOTER_RESERVE_BYTES = 512
+# Место под сноски, дописываемые в конце страницы.
+NOTES_RESERVE_BYTES = 2048
 
 
 def local(tag: str) -> str:
@@ -158,7 +160,7 @@ def transform_section(section: ET.Element) -> List[Dict[str, Any]]:
         elif tag == "section":
             nodes.extend(transform_section(child))
         elif tag in ("cite", "blockquote", "epigraph"):
-            nodes.append(_node("blockquote", transform_inline(child)))
+            nodes.append(_node("blockquote", _heading_children(child)))
         elif tag in ("poem", "stanza"):
             nodes.extend(transform_poem(child))
         elif tag == "empty-line":
@@ -230,7 +232,7 @@ def transform_body(body: ET.Element) -> List[Dict[str, Any]]:
         elif tag == "section":
             nodes.extend(transform_section(child))
         elif tag == "epigraph":
-            nodes.append(_node("blockquote", transform_inline(child)))
+            nodes.append(_node("blockquote", _heading_children(child)))
         elif tag == "image":
             pass
         elif tag == "annotation":
@@ -252,11 +254,78 @@ def transform_body(body: ET.Element) -> List[Dict[str, Any]]:
     return nodes
 
 
+def _parse_notes(notes_body: ET.Element) -> Dict[str, Dict[str, Any]]:
+    """Сноски из <body name="notes"> -> {id: p-нода} (без заголовка)."""
+    notes: Dict[str, Dict[str, Any]] = {}
+    for section in notes_body:
+        if local(section.tag) != "section":
+            continue
+        note_id = section.get("id")
+        children: List[Any] = []
+        for child in section:
+            ctag = local(child.tag)
+            if ctag == "title":
+                children.extend(_heading_children(child))
+                children.append(". ")
+            elif ctag == "p":
+                children.extend(transform_inline(child))
+                children.append(_node("br"))
+            elif ctag == "section":
+                children.extend(transform_inline(child))
+        if children and isinstance(children[-1], dict) and children[-1].get("tag") == "br":
+            children.pop()
+        if not children:
+            continue
+        attrs = {"id": note_id} if note_id else None
+        key = note_id or f"_note{len(notes)}"
+        notes[key] = _node("p", children, attrs)
+    return notes
+
+
+def _collect_note_refs(node: Any) -> List[str]:
+    """ID сносок, на которые ссылается блок (<a href="#id">)."""
+    refs: List[str] = []
+
+    def walk(item: Any) -> None:
+        if isinstance(item, dict):
+            if item.get("tag") == "a":
+                href = (item.get("attrs") or {}).get("href", "")
+                if isinstance(href, str) and href.startswith("#"):
+                    refs.append(href[1:])
+            for child in item.get("children", []):
+                walk(child)
+        elif isinstance(item, list):
+            for child in item:
+                walk(child)
+
+    walk(node)
+    return refs
+
+
 def transform_to_nodes(root: ET.Element) -> List[Dict[str, Any]]:
-    body = next((c for c in root if local(c.tag) == "body"), None)
+    """Основной контент (без сносок)."""
+    body = next((c for c in root if local(c.tag) == "body" and (c.get("name") or "") != "notes"), None)
     if body is None:
         return []
     return _clean(transform_body(body))
+
+
+def extract_notes(root: ET.Element) -> Dict[str, Dict[str, Any]]:
+    """Сноски из <body name="notes"> -> {id: p-нода}."""
+    notes = next((c for c in root if local(c.tag) == "body" and (c.get("name") or "") == "notes"), None)
+    return _parse_notes(notes) if notes is not None else {}
+
+
+def _page_notes(page: List[Dict[str, Any]], notes_map: Dict[str, Dict[str, Any]], injected: set[str]) -> None:
+    """Дописывает в конец страницы сноски, на которые ссылаются её блоки."""
+    refs: List[str] = []
+    for node in page:
+        refs.extend(_collect_note_refs(node))
+    for ref in refs:
+        if ref in notes_map and ref not in injected:
+            page.append(_node("hr"))
+            page.append(notes_map[ref])
+            injected.add(ref)
 
 
 def _clean(nodes: List[Any]) -> List[Any]:
@@ -332,6 +401,14 @@ def transform_fb2(
     root = parse_fb2(raw)
     metadata = extract_metadata(root)
     nodes = transform_to_nodes(root)
-    # Резервируем место под футер Prev/Next (две ссылки ~30 символов + метки).
-    pages = split_into_pages(nodes, page_limit, reserve=FOOTER_RESERVE_BYTES)
-    return metadata, pages
+    notes_map = extract_notes(root)
+    # Резервируем место под футер Next и сноски (дописываются в конце страницы).
+    pages = split_into_pages(nodes, page_limit, reserve=FOOTER_RESERVE_BYTES + NOTES_RESERVE_BYTES)
+    injected: set[str] = set()
+    result: List[List[Dict[str, Any]]] = []
+    for page in pages:
+        page = list(page)
+        if notes_map:
+            _page_notes(page, notes_map, injected)
+        result.append(_clean(page))
+    return metadata, result
