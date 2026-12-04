@@ -23,10 +23,10 @@ from .i18n import t
 XLINK_HREF = "{http://www.w3.org/1999/xlink}href"
 HEADING_TAGS = {"h3", "h4", "h5", "h6"}
 KEEP_EMPTY_TAGS = {"br", "hr", "img"}
-# Место под футер Prev/Next, резервируемое при разбиении на страницы.
+# Место под футер Next, резервируемое при разбиении на страницы.
 FOOTER_RESERVE_BYTES = 512
-# Место под сноски, дописываемые в конце страницы.
-NOTES_RESERVE_BYTES = 2048
+# Оценка роста одной ссылки-сноски при переписывании на абсолютный URL.
+LINK_EXPAND_BYTES = 96
 
 
 def local(tag: str) -> str:
@@ -255,18 +255,24 @@ def transform_body(body: ET.Element) -> List[Dict[str, Any]]:
 
 
 def _parse_notes(notes_body: ET.Element) -> Dict[str, Dict[str, Any]]:
-    """Сноски из <body name="notes"> -> {id: p-нода} (без заголовка)."""
+    """Сноски из <body name="notes"> -> {key: {anchor, nodes}}.
+
+    Каждая сноска рендерится как <h4>anchor</h4> + <p>текст</p>. Telegraph
+    сохраняет id только у заголовков (h3/h4) и берёт его из текста заголовка,
+    поэтому якорь = текст h4 (номер сноски).
+    """
     notes: Dict[str, Dict[str, Any]] = {}
+    auto = 0
     for section in notes_body:
         if local(section.tag) != "section":
             continue
         note_id = section.get("id")
+        anchor = ""
         children: List[Any] = []
         for child in section:
             ctag = local(child.tag)
-            if ctag == "title":
-                children.extend(_heading_children(child))
-                children.append(". ")
+            if ctag == "title" and not anchor:
+                anchor = _inline_text(child).strip()
             elif ctag == "p":
                 children.extend(transform_inline(child))
                 children.append(_node("br"))
@@ -276,30 +282,13 @@ def _parse_notes(notes_body: ET.Element) -> Dict[str, Dict[str, Any]]:
             children.pop()
         if not children:
             continue
-        attrs = {"id": note_id} if note_id else None
-        key = note_id or f"_note{len(notes)}"
-        notes[key] = _node("p", children, attrs)
+        if not anchor:
+            auto += 1
+            anchor = str(auto)
+        h4 = _node("h4", [anchor], {"id": anchor})
+        key = note_id or anchor
+        notes[key] = {"anchor": anchor, "nodes": [h4, _node("p", children)]}
     return notes
-
-
-def _collect_note_refs(node: Any) -> List[str]:
-    """ID сносок, на которые ссылается блок (<a href="#id">)."""
-    refs: List[str] = []
-
-    def walk(item: Any) -> None:
-        if isinstance(item, dict):
-            if item.get("tag") == "a":
-                href = (item.get("attrs") or {}).get("href", "")
-                if isinstance(href, str) and href.startswith("#"):
-                    refs.append(href[1:])
-            for child in item.get("children", []):
-                walk(child)
-        elif isinstance(item, list):
-            for child in item:
-                walk(child)
-
-    walk(node)
-    return refs
 
 
 def transform_to_nodes(root: ET.Element) -> List[Dict[str, Any]]:
@@ -316,16 +305,64 @@ def extract_notes(root: ET.Element) -> Dict[str, Dict[str, Any]]:
     return _parse_notes(notes) if notes is not None else {}
 
 
-def _page_notes(page: List[Dict[str, Any]], notes_map: Dict[str, Dict[str, Any]], injected: set[str]) -> None:
-    """Дописывает в конец страницы сноски, на которые ссылаются её блоки."""
-    refs: List[str] = []
-    for node in page:
-        refs.extend(_collect_note_refs(node))
-    for ref in refs:
-        if ref in notes_map and ref not in injected:
-            page.append(_node("hr"))
-            page.append(notes_map[ref])
-            injected.add(ref)
+def build_footnote_pages(
+    notes_map: Dict[str, Dict[str, Any]], page_limit: int
+) -> Tuple[List[List[Dict[str, Any]]], Dict[str, Tuple[int, str]]]:
+    """Все сноски в конце книги, разбитые на страницы (может быть много).
+
+    Returns:
+        (страницы сносок, link_map) где link_map сопоставляет и id сноски, и
+        её якорь-номер с (локальный индекс страницы, якорь).
+    """
+    if not notes_map:
+        return [], {}
+    nodes: List[Dict[str, Any]] = []
+    for note in notes_map.values():
+        nodes.extend(note["nodes"])
+    pages = split_into_pages(nodes, page_limit, reserve=FOOTER_RESERVE_BYTES)
+
+    anchor_page: Dict[str, int] = {}
+    for idx, page in enumerate(pages):
+        for node in page:
+            if node.get("tag") == "h4":
+                anchor = (node.get("attrs") or {}).get("id")
+                if anchor:
+                    anchor_page[anchor] = idx
+
+    link_map: Dict[str, Tuple[int, str]] = {}
+    for key, note in notes_map.items():
+        anchor = note["anchor"]
+        if anchor in anchor_page:
+            link_map[key] = (anchor_page[anchor], anchor)
+            link_map[anchor] = (anchor_page[anchor], anchor)
+    return pages, link_map
+
+
+def _rewrite_node(node: Any, link_map: Dict[str, Tuple[int, str]], created: List[Dict[str, Any]]) -> None:
+    if isinstance(node, dict):
+        if node.get("tag") == "a":
+            attrs = node.get("attrs") or {}
+            href = attrs.get("href", "")
+            if isinstance(href, str) and href.startswith("#"):
+                frag = href[1:]
+                if frag in link_map:
+                    page_idx, anchor = link_map[frag]
+                    attrs["href"] = f"{created[page_idx]['url']}#{anchor}"
+                    node["attrs"] = attrs
+        for child in node.get("children", []):
+            _rewrite_node(child, link_map, created)
+    elif isinstance(node, list):
+        for child in node:
+            _rewrite_node(child, link_map, created)
+
+
+def rewrite_note_links(
+    content: List[Dict[str, Any]], link_map: Dict[str, Tuple[int, str]], created: List[Dict[str, Any]]
+) -> List[Dict[str, Any]]:
+    """Заменяет ссылки-сноски (#id) на абсолютные ссылки на страницу сноски."""
+    for node in content:
+        _rewrite_node(node, link_map, created)
+    return content
 
 
 def _clean(nodes: List[Any]) -> List[Any]:
@@ -351,22 +388,55 @@ def _byte_len(nodes: List[Any]) -> int:
     return len(json.dumps(nodes, ensure_ascii=False).encode("utf-8"))
 
 
+def _count_note_refs(node: Any, note_pages: Optional[Dict[str, Any]]) -> int:
+    """Сколько ссылок-сноок (#id) внутри блока."""
+    count = 0
+
+    def walk(item: Any) -> None:
+        nonlocal count
+        if isinstance(item, dict):
+            if item.get("tag") == "a":
+                href = (item.get("attrs") or {}).get("href", "")
+                if isinstance(href, str) and href.startswith("#") and note_pages and href[1:] in note_pages:
+                    count += 1
+            for child in item.get("children", []):
+                walk(child)
+        elif isinstance(item, list):
+            for child in item:
+                walk(child)
+
+    walk(node)
+    return count
+
+
+def _extra_len(nodes: List[Any], note_pages: Optional[Dict[str, Any]], expand: int) -> int:
+    if not note_pages or not expand:
+        return 0
+    return sum(_count_note_refs(n, note_pages) for n in nodes) * expand
+
+
 def split_into_pages(
     nodes: List[Dict[str, Any]],
     limit: int = TELEGRAPH_PAGE_CONTENT_LIMIT,
     reserve: int = 0,
+    note_pages: Optional[Dict[str, Any]] = None,
+    expand: int = 0,
 ) -> List[List[Dict[str, Any]]]:
     """Режет ноды на страницы, не заканчивая страницу заголовком.
 
     ``reserve`` — сколько байт оставить под навигационный футер, который
     дописывается после создания страниц (иначе editPage падает с
     CONTENT_TOO_BIG).
+
+    ``note_pages``/``expand`` — бюджет под рост ссылок-сноок при последующем
+    переписывании на абсолютные URL (см. ``rewrite_note_links``): каждый
+    ``#id`` на странице увеличит её размер примерно на ``expand`` байт.
     """
     budget = max(limit - reserve, 1)
     pages: List[List[Dict[str, Any]]] = []
     current: List[Dict[str, Any]] = []
     for node in nodes:
-        if current and _byte_len(current + [node]) > budget:
+        if current and _byte_len(current + [node]) + _extra_len(current + [node], note_pages, expand) > budget:
             if current[-1].get("tag") in HEADING_TAGS and len(current) > 1:
                 moved = current.pop()
                 pages.append(current)
@@ -396,19 +466,30 @@ def build_nav_footer(prev_url: Optional[str], next_url: Optional[str], context) 
 
 def transform_fb2(
     raw: bytes, page_limit: int = TELEGRAPH_PAGE_CONTENT_LIMIT
-) -> Tuple[Dict[str, str], List[List[Dict[str, Any]]]]:
-    """Парсит FB2 и возвращает (метаданные, список страниц-нод)."""
+) -> Tuple[Dict[str, str], List[List[Dict[str, Any]]], Dict[str, Tuple[int, str]]]:
+    """Парсит FB2 и возвращает (метаданные, страницы, link_map).
+
+    Сноски собираются в конце книги и разбиваются на страницы; ссылки-сноски
+    остаются как ``#id`` и переписываются на абсолютные после создания страниц
+    (см. ``rewrite_note_links``). link_map сопоставляет id/якорь сноски с
+    (индекс страницы, якорь).
+    """
     root = parse_fb2(raw)
     metadata = extract_metadata(root)
     nodes = transform_to_nodes(root)
     notes_map = extract_notes(root)
-    # Резервируем место под футер Next и сноски (дописываются в конце страницы).
-    pages = split_into_pages(nodes, page_limit, reserve=FOOTER_RESERVE_BYTES + NOTES_RESERVE_BYTES)
-    injected: set[str] = set()
-    result: List[List[Dict[str, Any]]] = []
-    for page in pages:
-        page = list(page)
-        if notes_map:
-            _page_notes(page, notes_map, injected)
-        result.append(_clean(page))
-    return metadata, result
+
+    main_pages = split_into_pages(
+        nodes,
+        page_limit,
+        reserve=FOOTER_RESERVE_BYTES,
+        note_pages=notes_map,
+        expand=LINK_EXPAND_BYTES,
+    )
+    footnote_pages, link_map_local = build_footnote_pages(notes_map, page_limit)
+
+    offset = len(main_pages)
+    link_map = {key: (idx + offset, anchor) for key, (idx, anchor) in link_map_local.items()}
+    all_pages = main_pages + footnote_pages
+    result = [_clean(page) for page in all_pages]
+    return metadata, result, link_map
