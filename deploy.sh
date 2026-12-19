@@ -129,15 +129,27 @@ build_and_push_image() {
     echo "✅ Image pushed"
 }
 
-deploy_containers() {
+#deploy_containers() {
+#    echo ""
+#    echo "🚀 Pulling and starting containers..."
+#    ssh "$VPS_USER@$VPS_IP" "cd ~/$VPS_PATH && \
+#        docker-compose down 2>/dev/null || true && \
+#        docker-compose pull && \
+#        docker-compose up -d --force-recreate && \
+#        docker system prune -f"
+#    echo "✅ Containers deployed"
+#}
+
+deploy_only_bot_container() {
     echo ""
-    echo "🚀 Pulling and starting containers..."
+    echo "🚀 Pulling and starting bot container (DB untouched)..."
     ssh "$VPS_USER@$VPS_IP" "cd ~/$VPS_PATH && \
-        docker-compose down 2>/dev/null || true && \
-        docker-compose pull && \
-        docker-compose up -d --force-recreate && \
+        docker-compose pull bot && \
+        docker stop flibusta-bot && \
+        docker rm flibusta-bot && \
+        docker-compose up -d bot && \
         docker system prune -f"
-    echo "✅ Containers deployed"
+    echo "✅ Bot container deployed"
 }
 
 check_status() {
@@ -260,7 +272,8 @@ case "${1:-}" in
     -u|--update)
         echo "🔄 Quick update (pull + restart)"
         prompt_user_input_vps
-        deploy_containers
+#        deploy_containers
+        deploy_only_bot_container
         check_status
         ;;
 
@@ -294,7 +307,8 @@ case "${1:-}" in
         copy_news_file
 #        setup_permissions
         build_and_push_image "$DEPLOY_REF"
-        deploy_containers
+#        deploy_containers
+        deploy_only_bot_container
         check_status
         ;;
 
