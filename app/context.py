@@ -23,6 +23,7 @@ class CMConst:
         LAST_BOT_MESSAGE_ID = "last_bot_message_id"
         LAST_SEARCH_QUERY = "last_search_query"
         SWITCH_SEARCH = "switch_search"  # переключатель поиска по популярным и новинкам
+        DOWNLOAD_ACTIVITY = "download_activity"
 
     # Ключи для поисковых данных
     class CMC_SearchData:
@@ -324,6 +325,65 @@ def get_switch_search(context: CallbackContext) -> Optional[str]:
 
 def set_switch_search(context: CallbackContext, value: Optional[str]) -> None:
     ContextManager.set(context, CMConst.CMC_Proc.SWITCH_SEARCH, value)
+
+
+# ===== Лимиты скачиваний =====
+
+# Реестр активности скачиваний всех пользователей (для админ-панели), память только
+_DOWNLOAD_ACTIVITY_REGISTRY: dict = {}
+
+
+def _download_clock_keys() -> tuple:
+    """Возвращает текущие ключи часа и дня для сброса счётчиков"""
+    now = datetime.now()
+    return now.strftime("%Y-%m-%dT%H"), now.strftime("%Y-%m-%d")
+
+
+def get_download_activity(context: CallbackContext) -> dict:
+    """Возвращает словарь активности скачиваний пользователя, сбрасывая счётчики при смене часа/дня"""
+    data = ContextManager.get(context, CMConst.CMC_Proc.DOWNLOAD_ACTIVITY)
+    if not isinstance(data, dict):
+        data = {"hour_count": 0, "day_count": 0, "hour_key": None, "day_key": None}
+    hour_key, day_key = _download_clock_keys()
+    if data.get("hour_key") != hour_key:
+        data["hour_count"] = 0
+        data["hour_key"] = hour_key
+    if data.get("day_key") != day_key:
+        data["day_count"] = 0
+        data["day_key"] = day_key
+    ContextManager.set(context, CMConst.CMC_Proc.DOWNLOAD_ACTIVITY, data)
+    return data
+
+
+def check_download(context: CallbackContext) -> tuple:
+    """Проверяет лимиты скачиваний перед скачиванием. Возвращает (allowed, reason)"""
+    from .constants import MAX_DOWNLOADS_PER_HOUR, MAX_DOWNLOADS_PER_DAY
+
+    activity = get_download_activity(context)
+    user_id = ContextManager._get_ids_from_context(context)[0]
+
+    reason = None
+    hour_count = int(activity.get("hour_count") or 0)
+    day_count = int(activity.get("day_count") or 0)
+    if hour_count >= MAX_DOWNLOADS_PER_HOUR:
+        reason = "hour"
+    elif day_count >= MAX_DOWNLOADS_PER_DAY:
+        reason = "day"
+
+    allowed = reason is None
+    if allowed:
+        activity["hour_count"] = hour_count + 1
+        activity["day_count"] = day_count + 1
+        ContextManager.set(context, CMConst.CMC_Proc.DOWNLOAD_ACTIVITY, activity)
+
+    if user_id is not None:
+        _DOWNLOAD_ACTIVITY_REGISTRY[user_id] = dict(activity)
+    return allowed, reason
+
+
+def get_all_download_activity() -> dict:
+    """Возвращает копию реестра активности скачиваний всех пользователей"""
+    return {user_id: dict(activity) for user_id, activity in _DOWNLOAD_ACTIVITY_REGISTRY.items()}
 
 
 # Данные поиска

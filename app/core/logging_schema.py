@@ -27,6 +27,7 @@ class EventType(Enum):
     BOOK_DOWNLOAD = "book.download"
     BOOK_PUBLISH = "book.publish"
     BOOK_READ = "book.read"
+    DOWNLOAD_LIMIT_EXCEEDED = "download.limit_exceeded"
     AUTHOR_INFO_VIEW = "author.info.view"
     SETTINGS_CHANGE = "settings.change"
     GENRES_VIEW = "genres.view"

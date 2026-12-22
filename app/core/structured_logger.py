@@ -168,6 +168,34 @@ class StructuredLogger:
 
         self.log_event(event)
 
+    def log_download_limit_exceeded(
+            self,
+            user_id: int,
+            username: str,
+            book_id: int,
+            reason: str,
+            book_title: Optional[str] = None,
+            chat_type: str = "private",
+            chat_id: Optional[int] = None
+    ) -> None:
+        """Логирует попытку скачивания, отклонённую из-за лимита"""
+        event = LogEvent(
+            timestamp=datetime.now(),
+            category=EventCategory.USER_ACTION,
+            event_type=EventType.DOWNLOAD_LIMIT_EXCEEDED,
+            user_id=user_id,
+            username=username,
+            chat_type=chat_type,
+            chat_id=chat_id or user_id,
+            data={
+                "reason": reason,
+                "book_id": book_id,
+                "book_title": book_title
+            }
+        )
+
+        self.log_event(event)
+
     def log_settings_change(
             self,
             user_id: int,

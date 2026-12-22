@@ -277,6 +277,8 @@ download:
   download_link: "📥 Download book"
   link_expires: "⏳ Link valid for 1 hour"
   send_failed: "❌ Could not send the book. Please try again later."
+  limit_exceeded_hour: "❌ Hourly download limit exceeded. Try again in the next hour."
+  limit_exceeded_day: "❌ Daily download limit exceeded. Try again tomorrow."
 
 csv:
   generating: "⏳ Generating CSV book list. Please wait..."

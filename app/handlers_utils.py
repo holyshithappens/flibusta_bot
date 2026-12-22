@@ -9,7 +9,7 @@ from telegram.constants import ParseMode
 from telegram.error import TimedOut
 from telegram.ext import CallbackContext
 
-from .context import get_user_params, get_current_author_id, get_current_person_type
+from .context import get_user_params, get_current_author_id, get_current_person_type, check_download
 from .constants import  BOOK_RATINGS, SEARCH_TYPE_BOOKS, SEARCH_TYPE_SERIES, SEARCH_TYPE_AUTHORS, \
     DEFAULT_BOOK_FORMAT #,FLIBUSTA_BASE_URL
 from .i18n import t, get_or_detect_locale
@@ -80,6 +80,19 @@ async def handle_send_file(update, context, action, params, for_user = None):
 async def process_book_download(update, context, book_id: int, book_format, for_user=None):
     """Обрабатывает скачивание и отправку книги сначала без авторизации на сайте, потом с авторизацией"""
     query = update.callback_query
+    allowed, limit_reason = check_download(context)
+    if not allowed:
+        await query.message.reply_text(
+            t(f"download.limit_exceeded_{limit_reason}", context)
+        )
+        structured_logger.log_download_limit_exceeded(
+            user_id=query.from_user.id,
+            username=query.from_user.username or query.from_user.first_name or "Unknown",
+            book_id=book_id,
+            reason=limit_reason,
+            book_title=None
+        )
+        return None
     book_url = FlibustaClient.get_book_url(book_id)
     processing_msg = None
     book_data = None

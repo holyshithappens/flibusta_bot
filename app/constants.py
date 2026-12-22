@@ -18,6 +18,10 @@ BACKUP_DB_FILES = [
 ]
 BACKUP_LOG_PATTERN = f"{FLIBUSTA_LOG_PATH}/*log*"
 
+# Лимиты скачиваний для одного пользователя (в памяти, сбрасываются каждый час/день)
+MAX_DOWNLOADS_PER_HOUR = 20
+MAX_DOWNLOADS_PER_DAY = 100
+
 # Максимальное количество книг для поиска
 MAX_BOOKS_SEARCH = 1000
 # Максимальное количество авторов для поиска
