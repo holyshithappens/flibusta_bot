@@ -238,7 +238,7 @@ class ContextManager:
             value
             for cls in [CMConst.CMC_Proc, CMConst.CMC_SearchData]
             for key, value in vars(cls).items()
-            if not key.startswith("_")
+            if not key.startswith("_") and value != CMConst.CMC_Proc.DOWNLOAD_ACTIVITY
         ]:
             user_data.pop(key, None)
 
