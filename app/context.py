@@ -356,29 +356,32 @@ def get_download_activity(context: CallbackContext) -> dict:
 
 
 def check_download(context: CallbackContext) -> tuple:
-    """Проверяет лимиты скачиваний перед скачиванием. Возвращает (allowed, reason)"""
+    """Проверяет лимиты скачиваний перед скачиванием. Возвращает (allowed, reason).
+    Счётчики не увеличивает — инкремент происходит только после успешного скачивания (record_download)."""
     from .constants import MAX_DOWNLOADS_PER_HOUR, MAX_DOWNLOADS_PER_DAY
 
     activity = get_download_activity(context)
-    user_id = ContextManager._get_ids_from_context(context)[0]
-
-    reason = None
     hour_count = int(activity.get("hour_count") or 0)
     day_count = int(activity.get("day_count") or 0)
+    reason = None
     if hour_count >= MAX_DOWNLOADS_PER_HOUR:
         reason = "hour"
     elif day_count >= MAX_DOWNLOADS_PER_DAY:
         reason = "day"
 
     allowed = reason is None
-    if allowed:
-        activity["hour_count"] = hour_count + 1
-        activity["day_count"] = day_count + 1
-        ContextManager.set(context, CMConst.CMC_Proc.DOWNLOAD_ACTIVITY, activity)
+    return allowed, reason
 
+
+def record_download(context: CallbackContext) -> None:
+    """Увеличивает счётчики скачиваний только после успешного скачивания книги."""
+    activity = get_download_activity(context)
+    activity["hour_count"] = int(activity.get("hour_count") or 0) + 1
+    activity["day_count"] = int(activity.get("day_count") or 0) + 1
+    ContextManager.set(context, CMConst.CMC_Proc.DOWNLOAD_ACTIVITY, activity)
+    user_id = ContextManager._get_ids_from_context(context)[0]
     if user_id is not None:
         _DOWNLOAD_ACTIVITY_REGISTRY[user_id] = dict(activity)
-    return allowed, reason
 
 
 def get_all_download_activity() -> dict:

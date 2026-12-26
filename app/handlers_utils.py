@@ -9,7 +9,7 @@ from telegram.constants import ParseMode
 from telegram.error import TimedOut
 from telegram.ext import CallbackContext
 
-from .context import get_user_params, get_current_author_id, get_current_person_type, check_download
+from .context import get_user_params, get_current_author_id, get_current_person_type, check_download, record_download
 from .constants import  BOOK_RATINGS, SEARCH_TYPE_BOOKS, SEARCH_TYPE_SERIES, SEARCH_TYPE_AUTHORS, \
     DEFAULT_BOOK_FORMAT #,FLIBUSTA_BASE_URL
 from .i18n import t, get_or_detect_locale
@@ -82,15 +82,14 @@ async def process_book_download(update, context, book_id: int, book_format, for_
     query = update.callback_query
     allowed, limit_reason = check_download(context)
     if not allowed:
-        await query.message.reply_text(
-            t(f"download.limit_exceeded_{limit_reason}", context)
-        )
+        limit_text = t(f"download.limit_exceeded_{limit_reason}", context)
+        await query.message.reply_text(limit_text)
         structured_logger.log_download_limit_exceeded(
             user_id=query.from_user.id,
             username=query.from_user.username or query.from_user.first_name or "Unknown",
             book_id=book_id,
             reason=limit_reason,
-            book_title=None
+            book_title=limit_text
         )
         return None
     book_url = FlibustaClient.get_book_url(book_id)
@@ -160,6 +159,7 @@ async def process_book_download(update, context, book_id: int, book_format, for_
                 chat_type="private",
                 chat_id=query.from_user.id
             )
+            record_download(context)
 
         else:
             await query.message.reply_text(
@@ -198,6 +198,7 @@ async def process_book_download(update, context, book_id: int, book_format, for_
             try:
                 await handle_timeout_error(processing_msg, book_data, book_id, book_format, query, context, public_filename)
                 await processing_msg.delete()
+                record_download(context)
                 return public_filename
             except Exception as upload_error:
                 print(f"Ошибка загрузки в облако: {upload_error}")
